@@ -360,6 +360,32 @@ static int getbline(int fd, char *textline, int len, int bufsize)
   return 0;
 }
 
+static int isEchoLine(const char *line)
+{
+  /* Is line (as read from the batch file) an ECHO command,
+     optionally preceded by '@'? */
+  line = ltrimcl(line);
+  if (*line == '@')
+    line = ltrimcl(line + 1);
+  return strnicmp(line, "ECHO", 4) == 0 && !isalnum(line[4]);
+}
+
+static long skipRestOfLine(int fd)
+{
+  /* Read fd up to and including the next '\n' or to end of file.
+     Read byte by byte so the file position ends right after the line.
+     Returns the number of bytes read. */
+  long skipped = 0;
+  char ch;
+
+  while (dos_read(fd, &ch, 1) == 1) {
+    ++skipped;
+    if (ch == '\n')
+      break;
+  }
+  return skipped;
+}
+
 char *readbatchline(int *eflag, char *textline, int size)
 {
   /*
@@ -531,15 +557,28 @@ char *readbatchline(int *eflag, char *textline, int size)
     assert(ip != 0);
     ++bc->blinecnt;
     if (chkCBreak(BREAK_BATCHFILE)      /* User break */
-        || getbline(bc->bfile, textline, len, size-1) == 0  /* End of file.... */
-        || (ip = textlineEnd(textline, size)) == 0)  /* line too long */
+        || getbline(bc->bfile, textline, len, size-1) == 0)  /* End of file.... */
     {
-      if (!ip)
-        error_long_batchline(bc->bfnam, bc->blinecnt);
-
       exit_batch();
-
       continue;
+    }
+
+    if ((ip = textlineEnd(textline, size)) == 0)  /* line too long */
+    {
+      if (!isEchoLine(textline))
+      {
+        error_long_batchline(bc->bfnam, bc->blinecnt);
+        exit_batch();
+        continue;
+      }
+      /* Like MS-DOS, truncate an overlong ECHO line instead of aborting
+         the batch file: keep what fits in the buffer and skip the rest
+         of the line.  The buffer holds size-1 bytes of the file, which
+         end where the file position is, so the bytes skipped here
+         follow them directly; the next getbline() then starts afresh. */
+      bc->bpos += skipRestOfLine(bc->bfile);
+      ip = textline + size - 2;
+      *ip = '\n';
     }
 
     /* Strip leading spaces and \n chars */
