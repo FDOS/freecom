@@ -13,7 +13,7 @@ ECHOLIBDEP =
 LD = $(CL) -l=dos -fe=command.exe $(OBJ1) $(OBJ2) $(OBJ3) $(OBJ4) $(LIBS) -\"op map,statics,verbose,stack=4k\"
 !else
 LD_RSP = command.rsp
-LD = wlinker /ma/nologo @$(LD_RSP)
+LD = wlinker /ma/nologo/noi @$(LD_RSP)
 !endif
 INCLUDEPATH = -I$(WATCOM)$(DIRSEP)h
 CC = wcc -zq -fo=.obj
